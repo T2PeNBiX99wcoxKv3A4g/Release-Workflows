@@ -7,6 +7,7 @@ The workflows are modular: the version bump and the GitHub Release creation are 
 - JVM (Gradle / Maven)
 - Python (uv + cx_Freeze)
 - C# (.NET)
+- Rust (cargo cdylib)
 - Blender extensions (built with the Blender CLI)
 
 ## Module map
@@ -28,6 +29,8 @@ The workflows are modular: the version bump and the GitHub Release creation are 
 | `npm_release.yml`             | release | Orchestrates an npm package release                                  |
 | `npm_build.yml`               | build   | Pack, publish and upload an npm package                              |
 | `csharp_npm_release.yml`      | release | Orchestrates a combined .NET library + npm release                   |
+| `rust_cdylib_release.yml`     | release | Orchestrates a full Rust cdylib release                              |
+| `rust_cdylib_build.yml`       | build   | Build a cargo cdylib on Windows, Linux and macOS                      |
 | `blender_extension_build.yml` | build   | Build a Blender extension ZIP with the Blender CLI                   |
 | `blender_extension_release.yml` | release | Orchestrates a full Blender extension release                      |
 | `vpm_build.yml`               | build   | Build a VPM package `.zip` + `.unitypackage`                         |

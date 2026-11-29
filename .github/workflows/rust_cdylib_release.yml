@@ -1,0 +1,165 @@
+name: Rust cdylib Release
+
+# Orchestrates a full release of a cargo cdylib: bump the version in Cargo.toml,
+# build every desktop platform, keep Cargo.lock in step and attach the libraries
+# to a GitHub Release. Everything but the build is the shared machinery.
+on:
+  workflow_call:
+    inputs:
+      version_file_path:
+        required: false
+        type: string
+        default: './Cargo.toml'
+        description: 'Cargo.toml that holds the crate version'
+      version_keyword:
+        required: false
+        type: string
+        default: 'version'
+        description: 'Version key in Cargo.toml'
+      set_version_max_matches:
+        required: false
+        type: number
+        default: 1
+        description: 'How many matching lines set-version may rewrite (1 keeps a dependency that happens to match out of the bump)'
+      extra_version_files:
+        required: false
+        type: string
+        default: ''
+        description: |
+          Additional files kept in sync with sync-version, one per line.
+          Append "|<version-key>" to restrict replacement to that key.
+      lib_name:
+        required: true
+        type: string
+        description: 'Cargo library name (the [lib] name), without the lib prefix or extension'
+      deploy_prefix:
+        required: false
+        type: string
+        default: 'native'
+        description: 'Name the libraries are released under, e.g. Photino.Native -> Photino.Native.dll'
+      output_dir:
+        required: false
+        type: string
+        default: 'dist'
+        description: 'Directory the libraries are collected in for the release'
+      linux_dependencies:
+        required: false
+        type: string
+        default: ''
+        description: 'apt packages the Linux build needs, one per line'
+      sync_lock:
+        required: false
+        type: boolean
+        default: true
+        description: 'Refresh Cargo.lock after the bump, so the committed lock keeps the released version'
+      update_readme:
+        required: false
+        type: boolean
+        default: false
+        description: 'Also sync the version inside the README'
+      readme_file_path:
+        required: false
+        type: string
+        default: './README.md'
+        description: 'README file to update'
+      prerelease:
+        required: false
+        type: boolean
+        default: false
+        description: 'Whether this is a pre-release'
+      tag_prefix:
+        required: false
+        type: string
+        default: 'v'
+        description: 'Prefix the tag action expects on existing tags'
+      commit_message:
+        required: false
+        type: string
+        default: 'action: Update version and update `CHANGELOG.md`'
+        description: 'Commit message for the version bump'
+
+jobs:
+  version-change:
+    name: Version Change
+    permissions:
+      contents: write
+    uses: ./.github/workflows/version_change.yml
+    with:
+      version_file_path: ${{ inputs.version_file_path }}
+      version_keyword: ${{ inputs.version_keyword }}
+      set_version_max_matches: ${{ inputs.set_version_max_matches }}
+      extra_version_files: ${{ inputs.extra_version_files }}
+      update_readme: ${{ inputs.update_readme }}
+      readme_file_path: ${{ inputs.readme_file_path }}
+      prerelease: ${{ inputs.prerelease }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      commit_message: ${{ inputs.commit_message }}
+    secrets: inherit
+
+  build:
+    name: Build libraries
+    needs: [ version-change ]
+    uses: ./.github/workflows/rust_cdylib_build.yml
+    with:
+      lib_name: ${{ inputs.lib_name }}
+      deploy_prefix: ${{ inputs.deploy_prefix }}
+      output_dir: ${{ inputs.output_dir }}
+      linux_dependencies: ${{ inputs.linux_dependencies }}
+      ref: ${{ github.ref_name }}
+      pull: true
+      expected_version: ${{ needs['version-change'].outputs.new_version }}
+
+  # Cargo records the crate's own version in Cargo.lock, so bumping Cargo.toml
+  # leaves the lock one release behind. Letting cargo resolve it is safer than
+  # rewriting the lock by hand: a dependency at the same version must not be
+  # touched.
+  sync-lock:
+    name: Sync Cargo.lock
+    needs: [ version-change ]
+    if: inputs.sync_lock
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check-out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Pull the version bump
+        run: git pull --ff-only
+
+      - name: Resolve the lock file
+        run: cargo metadata --format-version 1 > /dev/null
+
+      - name: Commit the lock file
+        shell: bash
+        env:
+          PUSH_REF: ${{ github.ref_name }}
+        run: |
+          if git diff --quiet -- Cargo.lock; then
+            echo 'Cargo.lock already holds the released version.'
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add Cargo.lock
+          git commit -m 'action: Sync Cargo.lock with the released version'
+          git pull --rebase origin "$PUSH_REF"
+          git push origin "HEAD:$PUSH_REF"
+
+  upload:
+    name: Create Release
+    needs: [ version-change, build ]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/create_release.yml
+    with:
+      tag: ${{ needs['version-change'].outputs.new_tag }}
+      changelog: ${{ needs['version-change'].outputs.changelog }}
+      prerelease: ${{ inputs.prerelease }}
+      artifacts: ${{ inputs.output_dir }}/*
+      artifacts_path: ${{ inputs.output_dir }}
+    secrets: inherit
