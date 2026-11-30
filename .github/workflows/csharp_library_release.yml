@@ -53,6 +53,16 @@ on:
         type: string
         default: 'library'
         description: 'Artifact name and release file prefix'
+      pack_properties:
+        required: false
+        type: string
+        default: ''
+        description: 'Extra MSBuild properties for dotnet pack, one Key=Value per line'
+      nuget_feed_owner:
+        required: false
+        type: string
+        default: ''
+        description: "Owner whose GitHub Packages feed is authenticated before packing, for a project that depends on a package there"
       artifacts_path:
         required: false
         type: string
@@ -113,6 +123,8 @@ jobs:
       publish_github_packages: ${{ inputs.publish_github_packages }}
       artifacts_path: ${{ inputs.artifacts_path }}
       filename: ${{ inputs.filename }}
+      pack_properties: ${{ inputs.pack_properties }}
+      nuget_feed_owner: ${{ inputs.nuget_feed_owner }}
     secrets: inherit
 
   upload:

@@ -41,6 +41,16 @@ on:
         type: string
         default: 'library'
         description: 'Artifact name used for the upload'
+      pack_properties:
+        required: false
+        type: string
+        default: ''
+        description: 'Extra MSBuild properties for dotnet pack, one Key=Value per line'
+      nuget_feed_owner:
+        required: false
+        type: string
+        default: ''
+        description: "Owner whose GitHub Packages feed is authenticated before packing, for a project that depends on a package there; empty leaves the feed alone"
 
 jobs:
   build:
@@ -62,12 +72,26 @@ jobs:
         with:
           dotnet-version: ${{ inputs.dotnet_version }}
 
+      # A project that packs a dependency from GitHub Packages has to restore it first.
+      - name: Authenticate the GitHub Packages feed
+        if: inputs.nuget_feed_owner != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ inputs.nuget_feed_owner }}
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/$OWNER/index.json" \
+            --username "${{ github.actor }}" \
+            --password "$GITHUB_TOKEN" \
+            --store-password-in-clear-text \
+            --name github
+
       - name: Pack .NET library
         env:
           VERSION: ${{ inputs.version }}
           PROJECT_PATH: ${{ inputs.project_path }}
           CONFIGURATION: ${{ inputs.configuration }}
           ARTIFACTS: ${{ inputs.artifacts_path }}
+          PACK_PROPERTIES: ${{ inputs.pack_properties }}
         run: |
           set -euo pipefail
           VERSION="${VERSION#v}"
@@ -82,11 +106,19 @@ jobs:
             exit 1
           fi
 
+          props=()
+          while IFS= read -r line; do
+            line="${line%$'\r'}"
+            [ -z "$line" ] && continue
+            props+=("-p:$line")
+          done <<< "${PACK_PROPERTIES:-}"
+
           mkdir -p "$ARTIFACTS"
           dotnet pack "$CSPROJ" \
             -c "$CONFIGURATION" \
             -o "$ARTIFACTS" \
-            -p:PackageVersion="$VERSION"
+            -p:PackageVersion="$VERSION" \
+            "${props[@]}"
 
           NAME=$(basename "$CSPROJ" .csproj)
           DLL=$(find . -type f -path "*/bin/$CONFIGURATION/*/$NAME.dll" -not -path '*/obj/*' -print -quit)

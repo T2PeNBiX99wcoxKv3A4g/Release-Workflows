@@ -270,6 +270,8 @@ release carries both.
 | `publish_nuget` | boolean | `false` | Publish the `.nupkg` when `NUGET_API_KEY` is configured |
 | `publish_github_packages` | boolean | `false` | Publish the `.nupkg` to the owner's GitHub Packages feed; the calling job must grant `packages: write` |
 | `filename` | string | `library` | Build artifact name |
+| `pack_properties` | string | `''` | Extra MSBuild properties for `dotnet pack`, one `Key=Value` per line |
+| `nuget_feed_owner` | string | `''` | Authenticate that owner's GitHub Packages feed before packing, for a project that depends on a package there |
 | `artifacts_path` | string | `release` | Directory where the artifacts are collected |
 | `prerelease` | boolean | `false` | Create a pre-release |
 | `dotnet_version` | string | `10.0.x` | .NET SDK version |
