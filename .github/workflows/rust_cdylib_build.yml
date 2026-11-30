@@ -97,11 +97,24 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # One library has to serve both Mac architectures, so both are built and merged below.
+      - name: Add the macOS targets
+        if: matrix.platform == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - name: Build
-        run: cargo build --release
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = "macos" ]; then
+            cargo build --release --target aarch64-apple-darwin
+            cargo build --release --target x86_64-apple-darwin
+          else
+            cargo build --release
+          fi
 
       # The deployed name is the one the managed side loads, which is neither
-      # what cargo names the file nor the same on any two platforms.
+      # what cargo names the file nor the same on any two platforms. macOS gets
+      # a universal binary, so Intel and Apple Silicon load the same file.
       - name: Stage the library
         id: stage
         shell: bash
@@ -112,18 +125,39 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           case "$PLATFORM" in
-            windows-x64) built="target/release/$LIB_NAME.dll";    deployed="$DEPLOY_PREFIX.dll" ;;
-            linux-x64)   built="target/release/lib$LIB_NAME.so";  deployed="$DEPLOY_PREFIX.so" ;;
-            *)           built="target/release/lib$LIB_NAME.dylib"; deployed="$DEPLOY_PREFIX.dylib" ;;
+            windows-x64) deployed="$DEPLOY_PREFIX.dll" ;;
+            linux-x64)   deployed="$DEPLOY_PREFIX.so" ;;
+            *)           deployed="$DEPLOY_PREFIX.dylib" ;;
           esac
 
-          if [ ! -f "$built" ]; then
-            echo "Library not found: $built" >&2
-            exit 1
+          mkdir -p "$OUTPUT_DIR"
+
+          if [ "$PLATFORM" = "macos" ]; then
+            arm="target/aarch64-apple-darwin/release/lib$LIB_NAME.dylib"
+            intel="target/x86_64-apple-darwin/release/lib$LIB_NAME.dylib"
+
+            for file in "$arm" "$intel"; do
+              if [ ! -f "$file" ]; then
+                echo "Library not found: $file" >&2
+                exit 1
+              fi
+            done
+
+            lipo -create "$arm" "$intel" -output "$OUTPUT_DIR/$deployed"
+          else
+            case "$PLATFORM" in
+              windows-x64) built="target/release/$LIB_NAME.dll" ;;
+              linux-x64)   built="target/release/lib$LIB_NAME.so" ;;
+            esac
+
+            if [ ! -f "$built" ]; then
+              echo "Library not found: $built" >&2
+              exit 1
+            fi
+
+            cp "$built" "$OUTPUT_DIR/$deployed"
           fi
 
-          mkdir -p "$OUTPUT_DIR"
-          cp "$built" "$OUTPUT_DIR/$deployed"
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
 
       - name: Upload library
