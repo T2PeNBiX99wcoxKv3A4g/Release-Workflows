@@ -45,6 +45,11 @@ on:
         type: boolean
         default: true
         description: 'Turn GitHub Pages on (source: GitHub Actions) when it is still off'
+      npm_packages_owner:
+        required: false
+        type: string
+        default: ''
+        description: "Owner whose GitHub Packages npm feed is authenticated before installing, for a site that depends on a package there"
 
 jobs:
   deploy:
@@ -57,6 +62,8 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      # Only takes effect when the calling job grants it as well.
+      packages: read
     steps:
       - name: Check-out repository
         uses: actions/checkout@v7
@@ -69,6 +76,15 @@ jobs:
           node-version: ${{ inputs.node_version }}
           cache: ${{ inputs.cache_dependency_path != '' && 'npm' || '' }}
           cache-dependency-path: ${{ inputs.working_directory }}/${{ inputs.cache_dependency_path }}
+
+      - name: Authenticate the GitHub Packages npm feed
+        if: inputs.npm_packages_owner != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ inputs.npm_packages_owner }}
+        run: |
+          npm config set "//npm.pkg.github.com/:_authToken" "$GITHUB_TOKEN"
+          npm config set "@$OWNER:registry" "https://npm.pkg.github.com"
 
       - name: Install dependencies
         working-directory: ${{ inputs.working_directory }}
