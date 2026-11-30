@@ -84,7 +84,9 @@ jobs:
           OWNER: ${{ inputs.npm_packages_owner }}
         run: |
           npm config set "//npm.pkg.github.com/:_authToken" "$GITHUB_TOKEN"
-          npm config set "@$OWNER:registry" "https://npm.pkg.github.com"
+          # npm scopes are lowercase, and the repository owner is not: without this the scope never
+          # matches and the install falls back to npmjs.
+          npm config set "@${OWNER,,}:registry" "https://npm.pkg.github.com"
 
       - name: Install dependencies
         working-directory: ${{ inputs.working_directory }}
