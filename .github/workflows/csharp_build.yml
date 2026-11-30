@@ -92,6 +92,7 @@ jobs:
       # A project that depends on a package from GitHub Packages has to restore it first.
       - name: Authenticate the GitHub Packages feed
         if: inputs.nuget_feed_owner != ''
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ inputs.nuget_feed_owner }}
