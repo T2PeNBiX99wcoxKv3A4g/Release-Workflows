@@ -47,6 +47,21 @@ on:
         type: string
         default: ''
         description: 'apt packages the Linux build needs, one per line'
+      nuget_project:
+        required: false
+        type: string
+        default: ''
+        description: 'Packaging project that turns the built libraries into a NuGet package; empty skips it'
+      dotnet_version:
+        required: false
+        type: string
+        default: '11.0.x'
+        description: '.NET SDK version for the package step'
+      publish_github_packages:
+        required: false
+        type: boolean
+        default: false
+        description: "Publish the package to the repository owner's GitHub Packages feed (this job needs packages: write)"
       sync_lock:
         required: false
         type: boolean
@@ -150,9 +165,78 @@ jobs:
           git pull --rebase origin "$PUSH_REF"
           git push origin "HEAD:$PUSH_REF"
 
+  # The managed side loads a native file, and a NuGet package is how a project gets one without a
+  # build-and-copy step. Optional: a repository without a packaging project skips every step.
+  nuget:
+    name: Pack NuGet package
+    needs: [ version-change, build ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check-out repository
+        if: inputs.nuget_project != ''
+        uses: actions/checkout@v7
+
+      - name: Download the native libraries
+        if: inputs.nuget_project != ''
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Setup .NET SDK ${{ inputs.dotnet_version }}
+        if: inputs.nuget_project != ''
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ inputs.dotnet_version }}
+
+      - name: Pack
+        if: inputs.nuget_project != ''
+        env:
+          PROJECT: ${{ inputs.nuget_project }}
+          VERSION: ${{ needs['version-change'].outputs.new_version }}
+          NATIVE_DIR: ${{ github.workspace }}/dist
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          dotnet pack "$PROJECT" -c Release -o release \
+            -p:PackageVersion="$VERSION" -p:NativeDir="$NATIVE_DIR"
+
+      - name: Publish to GitHub Packages
+        if: inputs.nuget_project != '' && inputs.publish_github_packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo 'GITHUB_TOKEN is not available; skipping the GitHub Packages publish.'
+            exit 0
+          fi
+
+          shopt -s nullglob
+          packages=( release/*.nupkg )
+          if (( ${#packages[@]} == 0 )); then
+            echo 'No .nupkg file was produced.' >&2
+            exit 1
+          fi
+
+          dotnet nuget push "${packages[@]}" \
+            --api-key "$GITHUB_TOKEN" \
+            --source "https://nuget.pkg.github.com/$OWNER/index.json" \
+            --skip-duplicate
+
+      - name: Upload package
+        if: inputs.nuget_project != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.deploy_prefix }}-nuget
+          path: release/*.nupkg
+
   upload:
     name: Create Release
-    needs: [ version-change, build ]
+    needs: [ version-change, build, nuget ]
     permissions:
       contents: write
     uses: ./.github/workflows/create_release.yml
