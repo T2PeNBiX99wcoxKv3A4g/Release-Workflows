@@ -36,8 +36,8 @@ on:
       ci_repository:
         required: false
         type: string
-        default: 'vrchat-community/package-list-action'
-        description: 'Repository that provides the listing build'
+        default: 'T2PeNBiX99wcoxKv3A4g/package-list-action'
+        description: 'Repository that publishes the listing action binary'
       ci_version:
         required: false
         type: string
