@@ -318,6 +318,7 @@ Packs an npm package, optionally publishes it and attaches the tarball to the re
 | `extra_version_files` | string | `''` | Newline-separated files synced with `sync-version`; append `\|<key>` |
 | `npm_pack_command` | string | `npm run pack` | Command that builds and packs the package |
 | `publish_npm` | boolean | `false` | Publish when `NPM_TOKEN` is configured |
+| `publish_github_packages` | boolean | `false` | Publish to the owner's GitHub Packages npm feed; the calling job must grant `packages: write` |
 | `node_version` | string | `22` | Node.js version |
 | `filename` | string | `npm-package` | Build artifact name |
 | `artifacts_path` | string | `release` | Directory where the tarball is collected |
@@ -334,6 +335,11 @@ jobs:
       publish_npm: true
     secrets: inherit
 ```
+
+`publish_github_packages` works like its .NET counterpart: no secret, the workflow's own
+`GITHUB_TOKEN`, and `packages: write` on the calling job. The npm scope must be the repository
+owner (`@owner/name`), because GitHub Packages rejects a package whose scope belongs to someone
+else.
 
 ### C# library + npm - `csharp_npm_release.yml`
 

@@ -26,6 +26,11 @@ on:
         type: boolean
         default: false
         description: 'Publish to npmjs.org when NPM_TOKEN is available'
+      publish_github_packages:
+        required: false
+        type: boolean
+        default: false
+        description: "Publish to the repository owner's GitHub Packages npm feed (the calling job needs packages: write; the package scope must be the owner)"
       prerelease:
         required: false
         type: boolean
@@ -46,6 +51,10 @@ jobs:
   build:
     name: Build npm package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Only takes effect when the calling job grants it as well; the push is skipped otherwise.
+      packages: write
     steps:
       - name: Check-out repository
         uses: actions/checkout@v7
@@ -100,6 +109,24 @@ jobs:
 
           if [ "$PRERELEASE" = 'true' ]; then TAG='next'; else TAG='latest'; fi
           npm publish --access public --tag "$TAG"
+
+      - name: Publish to GitHub Packages
+        if: inputs.publish_github_packages
+        env:
+          NPM_DIRECTORY: ${{ inputs.npm_directory }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo 'GITHUB_TOKEN is not available; skipping the GitHub Packages publish.'
+            exit 0
+          fi
+
+          cd "$NPM_DIRECTORY"
+          npm config set //npm.pkg.github.com/:_authToken "$GITHUB_TOKEN"
+
+          if [ "$PRERELEASE" = 'true' ]; then TAG='next'; else TAG='latest'; fi
+          npm publish --registry https://npm.pkg.github.com --tag "$TAG"
 
       - name: Upload package
         uses: actions/upload-artifact@v7

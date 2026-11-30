@@ -137,6 +137,10 @@ jobs:
   npm-build:
     name: Build npm package
     needs: [ version-change ]
+    permissions:
+      contents: read
+      # Only takes effect when the calling job grants it as well; the push is skipped otherwise.
+      packages: write
     uses: ./.github/workflows/npm_build.yml
     with:
       version: ${{ needs['version-change'].outputs.new_version }}
@@ -144,6 +148,7 @@ jobs:
       npm_directory: ${{ inputs.npm_directory }}
       npm_pack_command: ${{ inputs.npm_pack_command }}
       publish_npm: ${{ inputs.publish_npm }}
+      publish_github_packages: ${{ inputs.publish_github_packages }}
       prerelease: ${{ inputs.prerelease }}
       artifacts_path: ${{ inputs.artifacts_path }}
       filename: ${{ inputs.filename }}-npm
