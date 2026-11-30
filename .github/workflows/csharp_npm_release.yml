@@ -57,6 +57,11 @@ on:
         type: boolean
         default: false
         description: 'Publish the .nupkg when NUGET_API_KEY is available'
+      publish_github_packages:
+        required: false
+        type: boolean
+        default: false
+        description: "Publish the .nupkg to the repository owner's GitHub Packages feed (this job needs packages: write)"
       publish_npm:
         required: false
         type: boolean
@@ -113,6 +118,10 @@ jobs:
   csharp-build:
     name: Build .NET package
     needs: [ version-change ]
+    permissions:
+      contents: read
+      # Only takes effect when the calling job grants it as well; the push is skipped otherwise.
+      packages: write
     uses: ./.github/workflows/csharp_library_build.yml
     with:
       version: ${{ needs['version-change'].outputs.new_version }}
@@ -120,6 +129,7 @@ jobs:
       configuration: ${{ inputs.configuration }}
       project_path: ${{ inputs.project_path }}
       publish_nuget: ${{ inputs.publish_nuget }}
+      publish_github_packages: ${{ inputs.publish_github_packages }}
       artifacts_path: ${{ inputs.artifacts_path }}
       filename: ${{ inputs.filename }}
     secrets: inherit

@@ -268,6 +268,7 @@ release carries both.
 | `set_version_max_matches` | number | `1` | How many matching lines set-version may rewrite (1 = only the authoritative version; -1 = every match) |
 | `extra_version_files` | string | `''` | Newline-separated files synced with `sync-version`; append `\|<key>` |
 | `publish_nuget` | boolean | `false` | Publish the `.nupkg` when `NUGET_API_KEY` is configured |
+| `publish_github_packages` | boolean | `false` | Publish the `.nupkg` to the owner's GitHub Packages feed; the calling job must grant `packages: write` |
 | `filename` | string | `library` | Build artifact name |
 | `artifacts_path` | string | `release` | Directory where the artifacts are collected |
 | `prerelease` | boolean | `false` | Create a pre-release |
@@ -285,6 +286,22 @@ jobs:
       project_path: ./src/MyLib/MyLib.csproj
       version_file_path: ./src/MyLib/MyLib.csproj
       publish_nuget: true
+    secrets: inherit
+```
+
+`publish_github_packages` needs no secret: it pushes with the workflow's own `GITHUB_TOKEN` to
+`https://nuget.pkg.github.com/<owner>/index.json`. The job that calls the release workflow has to
+grant the permission, because a reusable workflow can only use what its caller allows:
+
+```yaml
+jobs:
+  release:
+    permissions:
+      contents: write
+      packages: write
+    uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/workflows/csharp_library_release.yml@main
+    with:
+      publish_github_packages: true
     secrets: inherit
 ```
 
