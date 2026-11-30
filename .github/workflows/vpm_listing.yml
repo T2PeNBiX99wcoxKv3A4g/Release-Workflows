@@ -32,12 +32,17 @@ on:
         required: false
         type: string
         default: 'ci'
-        description: 'Directory the package-list-action repository is checked out into'
+        description: 'Directory the published package-list-action binary is unpacked into'
       ci_repository:
         required: false
         type: string
         default: 'vrchat-community/package-list-action'
         description: 'Repository that provides the listing build'
+      ci_version:
+        required: false
+        type: string
+        default: 'latest'
+        description: 'Release of the listing action to run: latest, or a tag such as v1.2.3'
       current_package_name:
         required: false
         type: string
@@ -80,8 +85,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
-      # `dist/app.js` is the Scriban template: the listing action renders it and
-      # index.json/index.html into this directory.
+      # The built site is published as it is; the listing action then writes
+      # index.json (VPM clients) and site.json (the page) next to it.
       - name: Publish the built site
         env:
           SITE_DIRECTORY: ${{ inputs.site_directory }}
@@ -91,13 +96,27 @@ jobs:
           mkdir -p "$PUBLISH_DIRECTORY"
           cp -R "$SITE_DIRECTORY/dist/." "$PUBLISH_DIRECTORY/"
 
-      # Check out the automation repository without removing prior checkouts
-      - name: Check-out automation repository
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ inputs.ci_repository }}
-          path: ${{ inputs.ci_directory }}
-          clean: false
+      # The action ships as a self-contained binary, so nothing is built here and no .NET SDK
+      # has to be installed.
+      - name: Download the listing action
+        env:
+          CI_REPOSITORY: ${{ inputs.ci_repository }}
+          CI_VERSION: ${{ inputs.ci_version }}
+          CI_DIRECTORY: ${{ inputs.ci_directory }}
+        run: |
+          set -euo pipefail
+
+          if [ "$CI_VERSION" = "latest" ]; then
+            base="https://github.com/$CI_REPOSITORY/releases/latest/download"
+          else
+            base="https://github.com/$CI_REPOSITORY/releases/download/$CI_VERSION"
+          fi
+
+          archive="$RUNNER_TEMP/package-list-action.zip"
+          curl -fsSL --retry 3 --retry-all-errors "$base/package-list-action-linux-x64.zip" -o "$archive"
+          mkdir -p "$CI_DIRECTORY"
+          unzip -q -o "$archive" -d "$CI_DIRECTORY"
+          chmod +x "$CI_DIRECTORY/package-list-action"
 
       - name: Build package version listing
         env:
@@ -117,7 +136,7 @@ jobs:
             args+=(--current-package-name "$PACKAGE_NAME")
           fi
 
-          "./$CI_DIRECTORY/build.cmd" BuildRepoListing "${args[@]}"
+          "./$CI_DIRECTORY/package-list-action" "${args[@]}"
 
       - name: Deploy to GitHub Pages
         id: deployment
