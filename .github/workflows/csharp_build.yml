@@ -28,6 +28,11 @@ on:
         type: boolean
         default: false
         description: 'Install the Native AOT build dependencies of the target OS before publishing. Only needed when the project sets PublishAot=true'
+      nuget_feed_owner:
+        required: false
+        type: string
+        default: ''
+        description: "Owner whose GitHub Packages feed is authenticated before publishing, for a project that depends on a package there"
       filename:
         required: false
         type: string
@@ -63,6 +68,10 @@ jobs:
   build:
     name: Build
     runs-on: ${{ (startsWith(matrix.runtime, 'win') && 'windows-latest') || (startsWith(matrix.runtime, 'linux') && 'ubuntu-latest') || (startsWith(matrix.runtime, 'osx') && 'macos-latest') || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      # Only takes effect when the calling job grants it as well.
+      packages: read
     strategy:
       matrix:
         runtime: ${{ fromJSON(inputs.runtimes) }}
@@ -79,6 +88,19 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ inputs.dotnet_version }}
+
+      # A project that depends on a package from GitHub Packages has to restore it first.
+      - name: Authenticate the GitHub Packages feed
+        if: inputs.nuget_feed_owner != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ inputs.nuget_feed_owner }}
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/$OWNER/index.json" \
+            --username "${{ github.actor }}" \
+            --password "$GITHUB_TOKEN" \
+            --store-password-in-clear-text \
+            --name github
 
       - name: Ensure AOT toolchain (Linux)
         if: inputs.setup_aot_toolchain && startsWith(matrix.runtime, 'linux')

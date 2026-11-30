@@ -28,6 +28,11 @@ on:
         type: boolean
         default: false
         description: 'Install the Native AOT build dependencies of the target OS before publishing. Only needed when the project sets PublishAot=true'
+      nuget_feed_owner:
+        required: false
+        type: string
+        default: ''
+        description: "Owner whose GitHub Packages feed is authenticated before publishing, for a project that depends on a package there"
       filename:
         required: false
         type: string
@@ -111,6 +116,10 @@ jobs:
   build:
     name: Build
     needs: [ version-change ]
+    permissions:
+      contents: read
+      # Only takes effect when the calling job grants it as well.
+      packages: read
     uses: ./.github/workflows/csharp_build.yml
     with:
       dotnet_version: ${{ inputs.dotnet_version }}
@@ -118,6 +127,7 @@ jobs:
       project_path: ${{ inputs.project_path }}
       runtimes: ${{ inputs.runtimes }}
       setup_aot_toolchain: ${{ inputs.setup_aot_toolchain }}
+      nuget_feed_owner: ${{ inputs.nuget_feed_owner }}
       filename: ${{ inputs.filename }}
       msi_script: ${{ inputs.msi_script }}
       rpm_script: ${{ inputs.rpm_script }}
