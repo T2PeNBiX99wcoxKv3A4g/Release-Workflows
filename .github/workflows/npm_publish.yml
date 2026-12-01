@@ -1,0 +1,58 @@
+name: npm Publish
+
+# Publishes one directory of the calling repository to GitHub Packages, for a package that is not the
+# one `npm_release.yml` builds (a site package beside a C# library, a helper package, a theme).
+
+on:
+  workflow_call:
+    inputs:
+      npm_directory:
+        required: true
+        type: string
+        description: "Directory holding the package.json to publish"
+      node_version:
+        required: false
+        type: string
+        default: "22"
+        description: "Node.js version"
+      tag:
+        required: false
+        type: string
+        default: "latest"
+        description: "npm dist-tag (next for a pre-release)"
+      scope:
+        required: false
+        type: string
+        default: "@t2penbix99wcoxkv3a4g"
+        description: "Scope whose feed receives the package; must be the repository owner"
+      ref:
+        required: false
+        type: string
+        default: ""
+        description: "Commit to publish; defaults to the branch that triggered the run"
+
+jobs:
+  publish:
+    name: Publish to GitHub Packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check-out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node_version }}
+          registry-url: https://npm.pkg.github.com
+          scope: ${{ inputs.scope }}
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ${{ inputs.npm_directory }}
+        run: npm publish --tag "${{ inputs.tag }}"
