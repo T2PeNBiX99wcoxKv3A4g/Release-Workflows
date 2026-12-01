@@ -37,6 +37,7 @@ The workflows are modular: the version bump and the GitHub Release creation are 
 | `vpm_release.yml`             | release | Orchestrates a full VPM package release                              |
 | `vpm_listing.yml`             | extra   | Build the listing frontend and the VPM package listing, deploy to Pages |
 | `web_pages.yml`               | extra   | Build a Node site and deploy its output to GitHub Pages              |
+| `pressroom_pages.yml`         | extra   | Preset of `web_pages.yml` for a Pressroom site                       |
 
 Both Pages workflows finish with `actions/pages-deploy`, the composite action that configures Pages, uploads the
 artifact, waits for it and deploys it.
@@ -467,6 +468,42 @@ is the only coupling left with `package-list-action`.
 
 The job needs `pages: write` and `id-token: write`, so the caller has to grant them.
 
+### `pressroom_pages.yml`
+
+Builds a [Pressroom](https://github.com/T2PeNBiX99wcoxKv3A4g/Pressroom) site and deploys
+`<site_directory>/.pressroom/dist` to GitHub Pages. It is a preset over `web_pages.yml` — the
+checkout, the Node.js setup, the dependency cache and the deployment stay in one place — so a
+caller only names the folder the site lives in.
+
+The theme is not part of the repository: `@t2penbix99wcoxkv3a4g/pressroom` is installed from
+GitHub Packages, and the build authenticates against the repository owner's feed unless
+`npm_packages_owner` names another one. A site in this family therefore keeps nothing but its own
+configuration, labels, Markdown and files served as they are:
+
+```text
+Site/
+  package.json                     dev / build / preview, and the dependencies of the theme
+  docs/.pressroom/config.mjs       name, URL, colours, sidebar, the data a page reads
+  docs/.pressroom/labels.mjs       the text of every language
+  docs/.pressroom/theme/           optional components, icon glyphs and styles
+  docs/<language>/<Page>.md
+  docs/public/                     the icon, and any file served as it is
+```
+
+The caller grants `pages: write` and `id-token: write`, plus `packages: read` for the install.
+
+| Input                  | Type    | Default                         | Description                                                                 |
+|------------------------|---------|---------------------------------|-----------------------------------------------------------------------------|
+| `working_directory`    | string  | `.`                             | Directory that holds `package.json` and the site                            |
+| `site_directory`       | string  | `docs`                          | Directory that holds `.pressroom`, relative to the working directory; its `.pressroom/dist` is deployed |
+| `node_version`         | string  | `22`                            | Node.js version used to build the site                                      |
+| `install_command`      | string  | `npm install --no-audit --no-fund` | Command that installs the dependencies                                   |
+| `build_command`        | string  | `npm run build`                 | Command that builds the site                                                |
+| `cache_dependency_path`| string  | `''`                            | Lockfile used for the dependency cache; empty disables the cache, which is what a site without a committed lockfile needs |
+| `fetch_depth`          | number  | `1`                             | Checkout history depth; `0` fetches everything, for a site that shows commit dates |
+| `npm_packages_owner`   | string  | `''`                            | Owner whose GitHub Packages npm feed is authenticated; empty means the repository owner |
+| `enable_pages`         | boolean | `true`                          | Turn GitHub Pages on (source: GitHub Actions) when it is still off          |
+
 ## Usage
 
 Call a workflow from any repository with `owner/repo/.github/workflows/<file>@<ref>`.
@@ -584,6 +621,41 @@ jobs:
 
 A repository that only aggregates other repositories (a `source.json` with a
 `githubRepos` list) omits `current_package_name` and triggers on that file instead.
+
+### Pressroom site
+
+```yaml
+name: Site
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master ]
+    paths:
+      - 'Site/**'
+      # The changelog page reads this file straight from the repository.
+      - 'CHANGELOG.md'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  packages: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/workflows/pressroom_pages.yml@main
+    with:
+      working_directory: Site
+    secrets: inherit
+```
+
+`npm_packages_owner` can be left out: an empty value means the owner of the repository that
+calls the workflow, which is where these sites install the theme from.
 
 ### Build only (no release)
 

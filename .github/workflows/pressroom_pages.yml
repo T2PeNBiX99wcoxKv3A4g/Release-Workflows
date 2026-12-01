@@ -1,0 +1,90 @@
+name: Pressroom Pages
+
+# Builds a Pressroom site and publishes it to GitHub Pages.
+#
+# This is the preset for the `web_pages.yml` builder: it only fills in the inputs a Pressroom site
+# needs, so the checkout, Node.js setup, dependency cache and Pages deployment stay in one place.
+#
+# A site is a folder with a `package.json` and a `docs/` that holds `.pressroom/`, so the theme comes
+# from `@t2penbix99wcoxkv3a4g/pressroom` on GitHub Packages and the repository keeps only its own
+# configuration, labels, Markdown and `public/` files.
+#
+#   jobs:
+#     deploy:
+#       uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/workflows/pressroom_pages.yml@main
+#       with:
+#         working_directory: Site
+#       secrets: inherit
+
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        required: false
+        type: string
+        default: '.'
+        description: 'Directory that holds package.json and the site'
+      site_directory:
+        required: false
+        type: string
+        default: 'docs'
+        description: >-
+          Directory that holds `.pressroom` and the Markdown, relative to the working directory. Its
+          `.pressroom/dist` is deployed.
+      node_version:
+        required: false
+        type: string
+        default: '22'
+        description: 'Node.js version used to build the site'
+      install_command:
+        required: false
+        type: string
+        default: 'npm install --no-audit --no-fund'
+        description: 'Command that installs the dependencies'
+      build_command:
+        required: false
+        type: string
+        default: 'npm run build'
+        description: 'Command that builds the site'
+      cache_dependency_path:
+        required: false
+        type: string
+        # The sites in this family commit no lockfile, so there is nothing to key a cache on.
+        default: ''
+        description: >-
+          Lockfile used for the dependency cache, relative to the working directory. Leave it empty to
+          disable the cache.
+      fetch_depth:
+        required: false
+        type: number
+        default: 1
+        description: 'Checkout history depth; 0 fetches everything for a site that shows commit dates'
+      npm_packages_owner:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          Owner whose GitHub Packages npm feed is authenticated before installing. Empty means the
+          repository owner, which is where this family publishes the theme.
+      enable_pages:
+        required: false
+        type: boolean
+        default: true
+        description: 'Turn GitHub Pages on (source: GitHub Actions) when it is still off'
+
+jobs:
+  deploy:
+    name: Build and deploy Pressroom site
+    uses: ./.github/workflows/web_pages.yml
+    with:
+      working_directory: ${{ inputs.working_directory }}
+      node_version: ${{ inputs.node_version }}
+      install_command: ${{ inputs.install_command }}
+      build_command: ${{ inputs.build_command }}
+      cache_dependency_path: ${{ inputs.cache_dependency_path }}
+      fetch_depth: ${{ inputs.fetch_depth }}
+      publish_directory: ${{ inputs.site_directory }}/.pressroom/dist
+      # The theme lives on GitHub Packages; an install without a token finds nothing there.
+      npm_packages_owner: ${{ inputs.npm_packages_owner || github.repository_owner }}
+      enable_pages: ${{ inputs.enable_pages }}
+    secrets: inherit
