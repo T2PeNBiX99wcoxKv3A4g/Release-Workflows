@@ -99,7 +99,7 @@ jobs:
           git push origin "$MAVEN_BRANCH"
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Generate html
         run: uv run main.py
