@@ -1,11 +1,11 @@
 name: Dependabot auto-merge
 
-# pull_request_target is required here: Dependabot pull requests triggered through
-# `pull_request` only get a read-only GITHUB_TOKEN, so approving and enabling
-# auto-merge would fail. The called workflow only uses the GitHub API, never
-# checks out pull request code, and performs its own Dependabot author check.
+# `pull_request` is enough here: a Dependabot pull request from a branch of this
+# repository still gets a write GITHUB_TOKEN, which is all the called workflow
+# needs to approve and enable auto-merge. `pull_request_target` is avoided
+# because GitHub blocks that event by default on public repositories.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - synchronize
