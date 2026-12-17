@@ -28,6 +28,11 @@ on:
         type: boolean
         default: false
         description: 'Install the Native AOT build dependencies of the target OS before publishing. Only needed when the project sets PublishAot=true'
+      linux_apt_packages:
+        required: false
+        type: string
+        default: ''
+        description: 'Space-separated Debian packages installed on the Linux runner before publishing'
       nuget_feed_owner:
         required: false
         type: string
@@ -106,6 +111,10 @@ jobs:
       - name: Ensure AOT toolchain (Linux)
         if: inputs.setup_aot_toolchain && startsWith(matrix.runtime, 'linux')
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Install extra Linux packages
+        if: inputs.linux_apt_packages != '' && startsWith(matrix.runtime, 'linux')
+        run: sudo apt-get update && sudo apt-get install -y ${{ inputs.linux_apt_packages }}
 
       - name: Publish for ${{ matrix.runtime }}
         run: dotnet publish ${{ inputs.project_path }} -r ${{ matrix.runtime }} -c ${{ inputs.configuration }} -o ${{ inputs.publish_path }}${{ matrix.runtime }}/
