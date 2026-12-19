@@ -91,7 +91,8 @@ jobs:
         run: find "$PACKAGE_DIR/" -name '*.meta' >> metaList
 
       - name: Create `.unitypackage`
-        uses: pCYSl5EDgo/create-unitypackage@v1.2.3
+        # Node 24 build: pin upstream master commit until a release after v1.2.3 is tagged.
+        uses: pCYSl5EDgo/create-unitypackage@ec99ad635d6aced9dc2239e728133ba27ac71886
         with:
           package-path: ${{ inputs.artifacts_path }}/${{ inputs.package_name }}-${{ steps.version.outputs.version }}.unitypackage
           include-files: metaList
