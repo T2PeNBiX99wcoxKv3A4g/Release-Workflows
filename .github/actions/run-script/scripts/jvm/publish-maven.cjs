@@ -2,7 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { requiredEnv, run } = require('../lib.cjs');
+const { requiredEnv } = require('../lib/exec.cjs');
+const { runGit } = require('../lib/git.cjs');
 
 function copyDirContents(source, destination) {
   for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
@@ -18,8 +19,8 @@ module.exports = async () => {
   copyDirContents(repositoryDir, '.');
   fs.rmSync(repositoryDir, { recursive: true, force: true });
 
-  run('git', ['add', '.']);
-  const commit = run('git', ['commit', '-m', `action: Publish ${tag}`], { allowFailure: true });
+  runGit(['add', '.']);
+  const commit = runGit(['commit', '-m', `action: Publish ${tag}`], { allowFailure: true });
   if (commit !== 0) return;
-  run('git', ['push', 'origin', branch]);
+  runGit(['push', 'origin', branch]);
 };

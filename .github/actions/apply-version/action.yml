@@ -1,0 +1,109 @@
+name: Apply Version
+description: Clone the version scripts, apply the new version and sync the configured files
+
+inputs:
+  new_version:
+    description: Version (or tag) to write
+    required: true
+  version_file_path:
+    description: File that holds the version
+    required: true
+  version_keyword:
+    description: Version key in the primary file
+    required: false
+    default: version
+  extra_version_files:
+    description: Additional files synced with sync-version, one per line, optionally with |<key>
+    required: false
+    default: ''
+  update_readme:
+    description: Also sync the version inside the README
+    required: false
+    default: 'false'
+  readme_file_path:
+    description: README file to update
+    required: false
+    default: ./README.md
+  require_keywords:
+    description: Comma-separated keywords the target version line must also contain
+    required: false
+    default: ''
+  replace_version_key:
+    description: Version key limiting the README sync
+    required: false
+    default: ''
+  set_version_max_matches:
+    description: How many matching lines set-version may rewrite (1 = authoritative version; -1 = every match)
+    required: false
+    default: '1'
+  debug:
+    description: Enable debug output of the version scripts
+    required: false
+    default: 'false'
+  python_scripts_repo:
+    description: Repository cloned for the Python helper scripts
+    required: false
+    default: https://github.com/T2PeNBiX99wcoxKv3A4g/Version-Change-Workflow-Scripts.git
+
+outputs:
+  new_version:
+    description: New version reported by set-version
+    value: ${{ steps.change_version.outputs.new_version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Clone `Version-Change-Workflow-Scripts` Python script
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      env:
+        PYTHON_SCRIPTS_REPO: ${{ inputs.python_scripts_repo }}
+      with:
+        script: version/clone-scripts.cjs
+
+    - name: Setup Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '>=3.14'
+        cache: 'pip'
+
+    - name: Install Dependencies
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      with:
+        script: version/install-dependencies.cjs
+
+    - name: Change version in target file
+      id: change_version
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      env:
+        VERSION_FILE_PATH: ${{ inputs.version_file_path }}
+        VERSION_KEYWORD: ${{ inputs.version_keyword }}
+        NEW_VERSION: ${{ inputs.new_version }}
+        REQUIRE_KEYWORDS: ${{ inputs.require_keywords }}
+        SET_VERSION_MAX_MATCHES: ${{ inputs.set_version_max_matches }}
+        DEBUG: ${{ inputs.debug }}
+      with:
+        script: version/set-version.cjs
+
+    - name: Change version in README
+      if: inputs.update_readme == 'true'
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      env:
+        README_FILE_PATH: ${{ inputs.readme_file_path }}
+        REPLACE_VERSION_KEY: ${{ inputs.replace_version_key }}
+        DEBUG: ${{ inputs.debug }}
+      with:
+        script: version/sync-readme.cjs
+
+    - name: Change version in extra files
+      if: inputs.extra_version_files != ''
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      env:
+        EXTRA_VERSION_FILES: ${{ inputs.extra_version_files }}
+        DEBUG: ${{ inputs.debug }}
+      with:
+        script: version/sync-extra-files.cjs
+
+    - name: Remove `.scripts`
+      uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+      with:
+        script: version/remove-scripts.cjs

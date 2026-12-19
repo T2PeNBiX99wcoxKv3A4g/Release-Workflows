@@ -1,17 +1,9 @@
 'use strict';
 
-const { spawnSync } = require('node:child_process');
+const { log } = require('../lib/github.cjs');
+const { runGit } = require('../lib/git.cjs');
 
-function runGit(args, { allowFailure = false } = {}) {
-  const result = spawnSync('git', args, { stdio: 'inherit' });
-  if (result.error) throw result.error;
-  if (result.status !== 0 && !allowFailure) {
-    throw new Error(`git ${args[0]} failed with exit code ${result.status ?? result.signal}`);
-  }
-  return result.status;
-}
-
-module.exports = async ({ core }) => {
+module.exports = async () => {
   const mode = process.env.GIT_MODE;
   const pushRef = process.env.PUSH_REF || '';
 
@@ -27,7 +19,7 @@ module.exports = async ({ core }) => {
       .filter(Boolean);
     runGit(['add', '--', ...stagePaths]);
     const status = runGit(['commit', '-m', process.env.COMMIT_MESSAGE || ''], { allowFailure: true });
-    if (status !== 0) core.info('No changes to commit');
+    if (status !== 0) log('No changes to commit');
     return;
   }
 

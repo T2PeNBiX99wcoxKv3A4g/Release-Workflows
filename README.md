@@ -46,8 +46,10 @@ The shell logic that used to live inline in the workflow YAML now lives in `.git
 and runs through `.github/actions/run-script`, a Node 24 JavaScript action. Workflows pass inputs as environment
 variables and call it with a script path, e.g. `script: csharp/pack-library.cjs`. The action is referenced
 repository-qualified (`T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main`) so it resolves
-even when a workflow is called from another repository. The git steps inside the `changelog` composite action use
-the same `actions/github-script` + external `.cjs` pattern.
+even when a workflow is called from another repository. Shared helpers live under `scripts/lib/` (`exec`, `github`,
+`git`, `version`, `vpm`), and the `changelog` composite action uses the same runner for its git steps. Version
+application (cloning the Python scripts, setting/syncing files and cleanup) is packaged as the
+`.github/actions/apply-version` composite action.
 
 ## How it works
 

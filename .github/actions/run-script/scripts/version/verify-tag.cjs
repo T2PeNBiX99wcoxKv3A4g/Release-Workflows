@@ -1,12 +1,14 @@
 'use strict';
 
-const { capture, log, requiredEnv, run } = require('../lib.cjs');
+const { requiredEnv } = require('../lib/exec.cjs');
+const { captureGit, runGit } = require('../lib/git.cjs');
+const { log } = require('../lib/github.cjs');
 
 module.exports = async () => {
   const tag = requiredEnv('TAG');
 
-  run('git', ['fetch', '--tags']);
-  if (capture('git', ['rev-parse', tag], { allowFailure: true }).status === 0) {
+  runGit(['fetch', '--tags']);
+  if (captureGit(['rev-parse', tag], { allowFailure: true }).status === 0) {
     log('Tag exists');
   } else {
     throw new Error('Tag missing!');

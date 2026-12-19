@@ -1,20 +1,21 @@
 'use strict';
 
-const { capture, requiredEnv, run } = require('../lib.cjs');
+const { requiredEnv } = require('../lib/exec.cjs');
+const { captureGit, runGit } = require('../lib/git.cjs');
 
 module.exports = async () => {
   const branch = requiredEnv('MAVEN_BRANCH');
 
-  run('git', ['fetch', 'origin']);
-  run('git', ['reset', '--hard']);
-  run('git', ['clean', '-fdx']);
-  run('git', ['fetch', 'origin', `${branch}:${branch}`], { allowFailure: true });
+  runGit(['fetch', 'origin']);
+  runGit(['reset', '--hard']);
+  runGit(['clean', '-fdx']);
+  runGit(['fetch', 'origin', `${branch}:${branch}`], { allowFailure: true });
 
-  if (capture('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { allowFailure: true }).status === 0) {
-    run('git', ['checkout', branch]);
+  if (captureGit(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { allowFailure: true }).status === 0) {
+    runGit(['checkout', branch]);
   } else {
-    run('git', ['checkout', '--orphan', branch]);
-    run('git', ['rm', '-rf', '.'], { allowFailure: true });
-    run('git', ['clean', '-fdx']);
+    runGit(['checkout', '--orphan', branch]);
+    runGit(['rm', '-rf', '.'], { allowFailure: true });
+    runGit(['clean', '-fdx']);
   }
 };

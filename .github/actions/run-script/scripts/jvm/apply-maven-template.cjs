@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { capture, requiredEnv, run } = require('../lib.cjs');
+const { requiredEnv, run } = require('../lib/exec.cjs');
+const { captureGit, runGit } = require('../lib/git.cjs');
 
 module.exports = async () => {
   const templateUrl = requiredEnv('MAVEN_TEMPLATE_URL');
@@ -21,11 +22,11 @@ module.exports = async () => {
   fs.rmSync('.github', { recursive: true, force: true });
   fs.rmSync('tests', { recursive: true, force: true });
 
-  run('git', ['add', '-A']);
+  runGit(['add', '-A']);
 
-  const diff = capture('git', ['diff', '--cached', '--quiet'], { allowFailure: true });
+  const diff = captureGit(['diff', '--cached', '--quiet'], { allowFailure: true });
   if (diff.status !== 0) {
-    run('git', ['commit', '-m', 'action: Update Maven repository template']);
-    run('git', ['push', 'origin', branch]);
+    runGit(['commit', '-m', 'action: Update Maven repository template']);
+    runGit(['push', 'origin', branch]);
   }
 };

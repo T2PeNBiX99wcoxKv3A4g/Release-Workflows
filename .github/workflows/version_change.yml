@@ -152,52 +152,21 @@ jobs:
         with:
           script: version/verify-tag.cjs
 
-      - name: Clone `Version-Change-Workflow-Scripts` Python script
-        run: git clone ${{ inputs.python_scripts_repo }} .scripts
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '>=3.14'
-          cache: 'pip'
-
-      - name: Install Dependencies
-        run: pip install -r .scripts/requirements.txt
-
-      - name: Change version in target file
+      - name: Apply version changes
         id: change_version
-        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
-        env:
-          VERSION_FILE_PATH: ${{ inputs.version_file_path }}
-          VERSION_KEYWORD: ${{ inputs.version_keyword }}
-          NEW_VERSION: ${{ steps.tag_version.outputs.new_tag }}
-          REQUIRE_KEYWORDS: ${{ inputs.require_keywords }}
-          SET_VERSION_MAX_MATCHES: ${{ inputs.set_version_max_matches }}
-          DEBUG: ${{ inputs.debug }}
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/apply-version@main
         with:
-          script: version/set-version.cjs
-
-      - name: Change version in README
-        if: inputs.update_readme == true
-        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
-        env:
-          README_FILE_PATH: ${{ inputs.readme_file_path }}
-          REPLACE_VERSION_KEY: ${{ inputs.replace_version_key }}
-          DEBUG: ${{ inputs.debug }}
-        with:
-          script: version/sync-readme.cjs
-
-      - name: Change version in extra files
-        if: inputs.extra_version_files != ''
-        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
-        env:
-          EXTRA_VERSION_FILES: ${{ inputs.extra_version_files }}
-          DEBUG: ${{ inputs.debug }}
-        with:
-          script: version/sync-extra-files.cjs
-
-      - name: Remove `.scripts`
-        run: rm -rf .scripts
+          new_version: ${{ steps.tag_version.outputs.new_tag }}
+          version_file_path: ${{ inputs.version_file_path }}
+          version_keyword: ${{ inputs.version_keyword }}
+          extra_version_files: ${{ inputs.extra_version_files }}
+          update_readme: ${{ inputs.update_readme }}
+          readme_file_path: ${{ inputs.readme_file_path }}
+          require_keywords: ${{ inputs.require_keywords }}
+          replace_version_key: ${{ inputs.replace_version_key }}
+          set_version_max_matches: ${{ inputs.set_version_max_matches }}
+          debug: ${{ inputs.debug }}
+          python_scripts_repo: ${{ inputs.python_scripts_repo }}
 
       # The changelog + commit + push half is shared with the standalone
       # `changelog.yml` workflow. `.` stages the bumped version files together
