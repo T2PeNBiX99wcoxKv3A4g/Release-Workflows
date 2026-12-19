@@ -79,64 +79,42 @@ jobs:
           node-version: ${{ inputs.node_version }}
 
       - name: Build listing frontend
-        working-directory: ${{ inputs.site_directory }}
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm run build
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          WORKING_DIRECTORY: ${{ inputs.site_directory }}
+        with:
+          script: pages/build-npm-site.cjs
 
       # The built site is published as it is; the listing action then writes
       # index.json (VPM clients) and site.json (the page) next to it.
       - name: Publish the built site
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           SITE_DIRECTORY: ${{ inputs.site_directory }}
           PUBLISH_DIRECTORY: ${{ inputs.publish_directory }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$PUBLISH_DIRECTORY"
-          cp -R "$SITE_DIRECTORY/dist/." "$PUBLISH_DIRECTORY/"
+        with:
+          script: pages/copy-dist.cjs
 
       # The action ships as a self-contained binary, so nothing is built here and no .NET SDK
       # has to be installed.
       - name: Download the listing action
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           CI_REPOSITORY: ${{ inputs.ci_repository }}
           CI_VERSION: ${{ inputs.ci_version }}
           CI_DIRECTORY: ${{ inputs.ci_directory }}
-        run: |
-          set -euo pipefail
-
-          if [ "$CI_VERSION" = "latest" ]; then
-            base="https://github.com/$CI_REPOSITORY/releases/latest/download"
-          else
-            base="https://github.com/$CI_REPOSITORY/releases/download/$CI_VERSION"
-          fi
-
-          archive="$RUNNER_TEMP/package-list-action.zip"
-          curl -fsSL --retry 3 --retry-all-errors "$base/package-list-action-linux-x64.zip" -o "$archive"
-          mkdir -p "$CI_DIRECTORY"
-          unzip -q -o "$archive" -d "$CI_DIRECTORY"
-          chmod +x "$CI_DIRECTORY/package-list-action"
+        with:
+          script: vpm/download-listing-action.cjs
 
       - name: Build package version listing
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           CI_DIRECTORY: ${{ inputs.ci_directory }}
           PUBLISH_DIRECTORY: ${{ inputs.publish_directory }}
           PACKAGE_NAME: ${{ inputs.current_package_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          args=(
-            --root "$CI_DIRECTORY"
-            --list-publish-directory "$GITHUB_WORKSPACE/$PUBLISH_DIRECTORY"
-          )
-
-          if [ -n "$PACKAGE_NAME" ]; then
-            args+=(--current-package-name "$PACKAGE_NAME")
-          fi
-
-          "./$CI_DIRECTORY/package-list-action" "${args[@]}"
+        with:
+          script: vpm/run-listing-action.cjs
 
       - name: Deploy to GitHub Pages
         id: deployment

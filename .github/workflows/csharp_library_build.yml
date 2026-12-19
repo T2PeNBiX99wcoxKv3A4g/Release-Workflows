@@ -75,105 +75,45 @@ jobs:
       # A project that packs a dependency from GitHub Packages has to restore it first.
       - name: Authenticate the GitHub Packages feed
         if: inputs.nuget_feed_owner != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ inputs.nuget_feed_owner }}
-        run: |
-          dotnet nuget add source "https://nuget.pkg.github.com/$OWNER/index.json" \
-            --username "${{ github.actor }}" \
-            --password "$GITHUB_TOKEN" \
-            --store-password-in-clear-text \
-            --name github
+        with:
+          script: csharp/auth-nuget-feed.cjs
 
       - name: Pack .NET library
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           VERSION: ${{ inputs.version }}
           PROJECT_PATH: ${{ inputs.project_path }}
           CONFIGURATION: ${{ inputs.configuration }}
           ARTIFACTS: ${{ inputs.artifacts_path }}
           PACK_PROPERTIES: ${{ inputs.pack_properties }}
-        run: |
-          set -euo pipefail
-          VERSION="${VERSION#v}"
-          CSPROJ="$PROJECT_PATH"
-
-          if [[ -d "$CSPROJ" ]]; then
-            CSPROJ=$(find "$CSPROJ" -maxdepth 1 -name '*.csproj' -print -quit)
-          fi
-
-          if [[ -z "$CSPROJ" || ! -f "$CSPROJ" ]]; then
-            echo "Project not found: $PROJECT_PATH" >&2
-            exit 1
-          fi
-
-          props=()
-          while IFS= read -r line; do
-            line="${line%$'\r'}"
-            [ -z "$line" ] && continue
-            props+=("-p:$line")
-          done <<< "${PACK_PROPERTIES:-}"
-
-          mkdir -p "$ARTIFACTS"
-          dotnet pack "$CSPROJ" \
-            -c "$CONFIGURATION" \
-            -o "$ARTIFACTS" \
-            -p:PackageVersion="$VERSION" \
-            "${props[@]}"
-
-          NAME=$(basename "$CSPROJ" .csproj)
-          DLL=$(find . -type f -path "*/bin/$CONFIGURATION/*/$NAME.dll" -not -path '*/obj/*' -print -quit)
-          if [[ -n "$DLL" ]]; then
-            cp "$DLL" "$ARTIFACTS/"
-          else
-            echo "Warning: $NAME.dll was not found; only the NuGet package will be released." >&2
-          fi
+        with:
+          script: csharp/pack-library.cjs
 
       - name: Publish NuGet package
         if: inputs.publish_nuget
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           ARTIFACTS: ${{ inputs.artifacts_path }}
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: |
-          if [ -z "${NUGET_API_KEY:-}" ]; then
-            echo 'NUGET_API_KEY is not configured; skipping NuGet publish.'
-            exit 0
-          fi
-
-          shopt -s nullglob
-          packages=( "$ARTIFACTS"/*.nupkg )
-          if (( ${#packages[@]} == 0 )); then
-            echo 'No .nupkg file was produced.' >&2
-            exit 1
-          fi
-
-          dotnet nuget push "${packages[@]}" \
-            --api-key "$NUGET_API_KEY" \
-            --source https://api.nuget.org/v3/index.json \
-            --skip-duplicate
+          API_KEY: ${{ secrets.NUGET_API_KEY }}
+          SOURCE: https://api.nuget.org/v3/index.json
+          SKIP_MESSAGE: NUGET_API_KEY is not configured; skipping NuGet publish.
+        with:
+          script: csharp/push-nupkg.cjs
 
       - name: Publish to GitHub Packages
         if: inputs.publish_github_packages
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           ARTIFACTS: ${{ inputs.artifacts_path }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          if [ -z "${GITHUB_TOKEN:-}" ]; then
-            echo 'GITHUB_TOKEN is not available; skipping the GitHub Packages publish.'
-            exit 0
-          fi
-
-          shopt -s nullglob
-          packages=( "$ARTIFACTS"/*.nupkg )
-          if (( ${#packages[@]} == 0 )); then
-            echo 'No .nupkg file was produced.' >&2
-            exit 1
-          fi
-
-          dotnet nuget push "${packages[@]}" \
-            --api-key "$GITHUB_TOKEN" \
-            --source "https://nuget.pkg.github.com/$OWNER/index.json" \
-            --skip-duplicate
+          API_KEY: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+          SKIP_MESSAGE: GITHUB_TOKEN is not available; skipping the GitHub Packages publish.
+        with:
+          script: csharp/push-nupkg.cjs
 
       - name: Upload package
         uses: actions/upload-artifact@v7

@@ -32,10 +32,15 @@ runs:
     # the job was queued still appear in it. --autostash keeps a bumped version
     # file in the working tree.
     - name: Pull changes
-      shell: bash
+      uses: actions/github-script@v8
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        GIT_MODE: pull
         PUSH_REF: ${{ inputs.push_ref }}
-      run: git pull --rebase --autostash origin "$PUSH_REF"
+      with:
+        script: |
+          const run = require(process.env.ACTION_PATH + '/git.cjs')
+          await run({ core })
 
     # Both the shared `cliff.toml` and `cliff-vpm.toml` send every commit message
     # through typos, so the binary has to be on PATH before git-cliff runs.
@@ -57,21 +62,27 @@ runs:
       uses: fregante/setup-git-user@v2
 
     - name: Commit changed files
-      shell: bash
+      uses: actions/github-script@v8
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        GIT_MODE: commit
         STAGE_PATHS: ${{ inputs.stage_paths }}
         COMMIT_MESSAGE: ${{ inputs.commit_message }}
-      run: |
-        git add -- $STAGE_PATHS
-        git commit -m "$COMMIT_MESSAGE" || echo "No changes to commit"
+      with:
+        script: |
+          const run = require(process.env.ACTION_PATH + '/git.cjs')
+          await run({ core })
 
     - name: Push code
-      shell: bash
+      uses: actions/github-script@v8
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        GIT_MODE: push
         PUSH_REF: ${{ inputs.push_ref }}
-      run: |
-        git pull --rebase origin "$PUSH_REF"
-        git push origin "HEAD:$PUSH_REF"
+      with:
+        script: |
+          const run = require(process.env.ACTION_PATH + '/git.cjs')
+          await run({ core })
 
     - name: Generate a release body
       id: release_body

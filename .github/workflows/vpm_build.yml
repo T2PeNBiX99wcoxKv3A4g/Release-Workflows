@@ -47,48 +47,32 @@ jobs:
 
       - name: Read package manifest
         id: version
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
           PACKAGE_PATH: ${{ inputs.package_path }}
-        run: |
-          set -euo pipefail
-
-          package_dir="${PACKAGE_PATH:-Packages/$PACKAGE_NAME}"
-          manifest="$package_dir/package.json"
-
-          if [ ! -f "$manifest" ]; then
-            echo "Package manifest not found: $manifest" >&2
-            exit 1
-          fi
-
-          version=$(jq -r '.version // empty' "$manifest")
-
-          if [ -z "$version" ]; then
-            echo "No version found in $manifest" >&2
-            exit 1
-          fi
-
-          echo "Package directory: $package_dir (version $version)"
-          echo "package_dir=$package_dir" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        with:
+          script: vpm/read-manifest.cjs
 
       # A VPM package is published as a zip of the package folder contents and as
       # a .unitypackage built from the same .meta files, so both are created from
       # the very same checkout.
       - name: Create package archive
-        working-directory: ${{ steps.version.outputs.package_dir }}
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
+          PACKAGE_DIR: ${{ steps.version.outputs.package_dir }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           PACKAGE_VERSION: ${{ steps.version.outputs.version }}
           ARTIFACTS_PATH: ${{ inputs.artifacts_path }}
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/$ARTIFACTS_PATH"
-          zip -r "$GITHUB_WORKSPACE/$ARTIFACTS_PATH/$PACKAGE_NAME-$PACKAGE_VERSION.zip" .
+        with:
+          script: vpm/create-archive.cjs
 
       - name: Track package `.meta` files
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PACKAGE_DIR: ${{ steps.version.outputs.package_dir }}
-        run: find "$PACKAGE_DIR/" -name '*.meta' >> metaList
+        with:
+          script: vpm/list-meta.cjs
 
       - name: Create `.unitypackage`
         # Node 24 build: pin upstream master commit until a release after v1.2.3 is tagged.

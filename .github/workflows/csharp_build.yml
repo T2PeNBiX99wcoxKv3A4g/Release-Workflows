@@ -97,37 +97,47 @@ jobs:
       # A project that depends on a package from GitHub Packages has to restore it first.
       - name: Authenticate the GitHub Packages feed
         if: inputs.nuget_feed_owner != ''
-        shell: bash
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ inputs.nuget_feed_owner }}
-        run: |
-          dotnet nuget add source "https://nuget.pkg.github.com/$OWNER/index.json" \
-            --username "${{ github.actor }}" \
-            --password "$GITHUB_TOKEN" \
-            --store-password-in-clear-text \
-            --name github
+        with:
+          script: csharp/auth-nuget-feed.cjs
 
       - name: Ensure AOT toolchain (Linux)
         if: inputs.setup_aot_toolchain && startsWith(matrix.runtime, 'linux')
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          PACKAGES: clang zlib1g-dev
+        with:
+          script: linux/apt-install.cjs
 
       - name: Install extra Linux packages
         if: inputs.linux_apt_packages != '' && startsWith(matrix.runtime, 'linux')
-        run: sudo apt-get update && sudo apt-get install -y ${{ inputs.linux_apt_packages }}
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          PACKAGES: ${{ inputs.linux_apt_packages }}
+        with:
+          script: linux/apt-install.cjs
 
       - name: Publish for ${{ matrix.runtime }}
-        run: dotnet publish ${{ inputs.project_path }} -r ${{ matrix.runtime }} -c ${{ inputs.configuration }} -o ${{ inputs.publish_path }}${{ matrix.runtime }}/
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          RUNTIME: ${{ matrix.runtime }}
+          CONFIGURATION: ${{ inputs.configuration }}
+          OUTPUT_PATH: ${{ inputs.publish_path }}${{ matrix.runtime }}/
+        with:
+          script: csharp/publish.cjs
 
       - name: Read project version
         if: inputs.msi_script != '' || inputs.rpm_script != '' || inputs.deb_script != '' || inputs.arch_script != ''
         id: version
-        shell: pwsh
-        run: |
-          $version = (dotnet msbuild "${{ inputs.project_path }}" -getProperty:Version).Trim()
-          if (-not $version) { throw "Could not read <Version> from ${{ inputs.project_path }}" }
-          Write-Host "Project version: $version"
-          "version=$version" >> $env:GITHUB_OUTPUT
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+        with:
+          script: csharp/read-version.cjs
 
       - name: Create Archive for ${{ matrix.runtime }}
         uses: thedoctor0/zip-release@0.7.6
@@ -139,68 +149,55 @@ jobs:
 
       - name: Build MSI for ${{ matrix.runtime }}
         if: inputs.msi_script != '' && startsWith(matrix.runtime, 'win')
-        shell: pwsh
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
+          PACKAGE_KIND: msi
+          PACKAGE_SCRIPT: ${{ inputs.msi_script }}
           VERSION: ${{ steps.version.outputs.version }}
           PUBLISH_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           OUTPUT_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           RUNTIME: ${{ matrix.runtime }}
-        run: |
-          & "./${{ inputs.msi_script }}"
-          if ($LASTEXITCODE -ne 0) { throw "The MSI script failed" }
+        with:
+          script: csharp/build-package.cjs
 
       - name: Build RPM for ${{ matrix.runtime }}
         if: inputs.rpm_script != '' && startsWith(matrix.runtime, 'linux')
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
+          PACKAGE_KIND: rpm
+          PACKAGE_SCRIPT: ${{ inputs.rpm_script }}
           VERSION: ${{ steps.version.outputs.version }}
           PUBLISH_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           OUTPUT_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           RUNTIME: ${{ matrix.runtime }}
-        run: |
-          chmod +x "${{ inputs.rpm_script }}"
-          # The runner has Docker but no rpmbuild; Fedora provides both a current toolchain and the
-          # distribution suffix (%{?dist}) Fedora users expect.
-          docker run --rm \
-            -v "$PWD:/src" -w /src \
-            -e VERSION -e PUBLISH_DIR -e OUTPUT_DIR -e RUNTIME \
-            fedora:latest \
-            bash -c "dnf -y install rpm-build tar gzip >/dev/null && ${{ inputs.rpm_script }}"
+        with:
+          script: csharp/build-package.cjs
 
       - name: Build DEB for ${{ matrix.runtime }}
         if: inputs.deb_script != '' && startsWith(matrix.runtime, 'linux')
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
+          PACKAGE_KIND: deb
+          PACKAGE_SCRIPT: ${{ inputs.deb_script }}
           VERSION: ${{ steps.version.outputs.version }}
           PUBLISH_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           OUTPUT_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           RUNTIME: ${{ matrix.runtime }}
-        run: |
-          chmod +x "${{ inputs.deb_script }}"
-          # The runner has Docker but no dpkg; the Debian image already ships dpkg-deb.
-          docker run --rm \
-            -v "$PWD:/src" -w /src \
-            -e VERSION -e PUBLISH_DIR -e OUTPUT_DIR -e RUNTIME \
-            debian:stable \
-            bash -c "${{ inputs.deb_script }}"
+        with:
+          script: csharp/build-package.cjs
 
       - name: Build Arch package for ${{ matrix.runtime }}
         if: inputs.arch_script != '' && startsWith(matrix.runtime, 'linux')
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
+          PACKAGE_KIND: arch
+          PACKAGE_SCRIPT: ${{ inputs.arch_script }}
           VERSION: ${{ steps.version.outputs.version }}
           PUBLISH_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           OUTPUT_DIR: ${{ inputs.publish_path }}${{ matrix.runtime }}
           RUNTIME: ${{ matrix.runtime }}
-        run: |
-          chmod +x "${{ inputs.arch_script }}"
-          # bsdtar and zstd are all a .pkg.tar.zst needs; the Arch image provides pacman and libarchive.
-          # A full upgrade, not just a sync: the image is often older than the repositories, and
-          # installing one package on a half-upgraded system fails on packages pinned to each other
-          # (glibc and gcc-libs are the usual pair). The container is thrown away, so upgrading all
-          # of it costs a few seconds and always leaves a consistent system.
-          docker run --rm \
-            -v "$PWD:/src" -w /src \
-            -e VERSION -e PUBLISH_DIR -e OUTPUT_DIR -e RUNTIME \
-            archlinux:latest \
-            bash -c "pacman -Syu --noconfirm --needed zstd libarchive && ${{ inputs.arch_script }}"
+        with:
+          script: csharp/build-package.cjs
 
       - name: Upload Published Output for ${{ matrix.runtime }}
         uses: actions/upload-artifact@v7

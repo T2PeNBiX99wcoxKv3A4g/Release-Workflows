@@ -68,42 +68,13 @@ jobs:
       # commit into a tag.
       - name: Create tag from package.json
         id: tag
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
           PACKAGE_PATH: ${{ inputs.package_path }}
           TAG_PREFIX: ${{ inputs.tag_prefix }}
-        run: |
-          set -euo pipefail
-
-          package_dir="${PACKAGE_PATH:-Packages/$PACKAGE_NAME}"
-          manifest="$package_dir/package.json"
-
-          if [ ! -f "$manifest" ]; then
-            echo "Package manifest not found: $manifest" >&2
-            exit 1
-          fi
-
-          version=$(jq -r '.version // empty' "$manifest")
-
-          if [ -z "$version" ]; then
-            echo "No version found in $manifest" >&2
-            exit 1
-          fi
-
-          tag="$TAG_PREFIX$version"
-
-          git fetch --tags
-
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "Tag $tag already exists, reusing it"
-          else
-            echo "Creating tag $tag"
-            git tag "$tag"
-            git push origin "$tag"
-          fi
-
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        with:
+          script: vpm/create-tag.cjs
 
   build:
     name: VPM Package Build

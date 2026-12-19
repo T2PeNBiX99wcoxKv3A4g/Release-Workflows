@@ -42,6 +42,13 @@ The workflows are modular: the version bump and the GitHub Release creation are 
 Both Pages workflows finish with `actions/pages-deploy`, the composite action that configures Pages, uploads the
 artifact, waits for it and deploys it.
 
+The shell logic that used to live inline in the workflow YAML now lives in `.github/actions/run-script/scripts/`
+and runs through `.github/actions/run-script`, a Node 24 JavaScript action. Workflows pass inputs as environment
+variables and call it with a script path, e.g. `script: csharp/pack-library.cjs`. The action is referenced
+repository-qualified (`T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main`) so it resolves
+even when a workflow is called from another repository. The git steps inside the `changelog` composite action use
+the same `actions/github-script` + external `.cjs` pattern.
+
 ## How it works
 
 Every `*_release.yml` orchestrator follows the same shape:

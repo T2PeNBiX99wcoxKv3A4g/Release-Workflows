@@ -1,0 +1,11 @@
+name: Run Script
+description: Run a JavaScript helper script bundled with this action
+
+inputs:
+  script:
+    description: Script path relative to the scripts directory
+    required: true
+
+runs:
+  using: node24
+  main: index.cjs

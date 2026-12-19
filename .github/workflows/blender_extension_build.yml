@@ -47,50 +47,29 @@ jobs:
 
       - name: Verify manifest version
         if: inputs.expected_version != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           SOURCE_DIR: ${{ inputs.source_dir }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-        run: |
-          manifest="$SOURCE_DIR/blender_manifest.toml"
-          actual=$(grep -E '^version[[:space:]]*=' "$manifest" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-
-          echo "manifest version: $actual (expected $EXPECTED_VERSION)"
-          if [ "$actual" != "$EXPECTED_VERSION" ]; then
-            echo "Version mismatch: the checkout is not on the version-bump commit."
-            exit 1
-          fi
+        with:
+          script: blender/verify-manifest.cjs
 
       # Blender is unpacked outside the checkout on purpose: anything inside the
       # workspace would be picked up as part of the extension payload.
       - name: Download Blender
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           BLENDER_VERSION: ${{ inputs.blender_version }}
-        run: |
-          series="${BLENDER_VERSION%.*}"
-          url="https://download.blender.org/release/Blender${series}/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
-
-          mkdir -p "$RUNNER_TEMP/blender"
-          curl -fsSL -o "$RUNNER_TEMP/blender.tar.xz" "$url"
-          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender"
-
-          blender_bin="$RUNNER_TEMP/blender/blender-${BLENDER_VERSION}-linux-x64/blender"
-          if [ ! -x "$blender_bin" ]; then
-            echo "Blender binary not found at $blender_bin"
-            ls -l "$RUNNER_TEMP/blender"
-            exit 1
-          fi
-
-          echo "BLENDER_BIN=$blender_bin" >> "$GITHUB_ENV"
-          "$blender_bin" --version | head -n 1
+        with:
+          script: blender/download.cjs
 
       - name: Build extension
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           SOURCE_DIR: ${{ inputs.source_dir }}
           OUTPUT_DIR: ${{ inputs.output_dir }}
-        run: |
-          mkdir -p "$OUTPUT_DIR"
-          "$BLENDER_BIN" --command extension build --source-dir "$SOURCE_DIR" --output-dir "$OUTPUT_DIR"
-          ls -l "$OUTPUT_DIR"
+        with:
+          script: blender/build.cjs
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v7

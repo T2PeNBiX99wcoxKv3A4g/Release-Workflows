@@ -41,24 +41,14 @@ jobs:
         run: uv run cxfreeze build
 
       # cx_Freeze names its output after the target platform, so the directory is
-      # looked up instead of hardcoding a name. Git Bash provides the same find on
-      # both runners, which keeps the two platforms on one code path.
+      # looked up instead of hardcoding a name.
       - name: Find build directory
         id: build-dir
-        shell: bash
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           BUILD_PATTERN: ${{ matrix.pattern }}
-        run: |
-          set -euo pipefail
-
-          dir=$(find build -maxdepth 1 -type d -name "$BUILD_PATTERN" -print -quit)
-
-          if [ -z "$dir" ]; then
-            echo "Could not find cx_Freeze build directory ($BUILD_PATTERN)." >&2
-            exit 1
-          fi
-
-          echo "path=$dir" >> "$GITHUB_OUTPUT"
+        with:
+          script: python/find-build-dir.cjs
 
       - name: Create archive
         uses: thedoctor0/zip-release@0.7.6

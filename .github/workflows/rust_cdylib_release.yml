@@ -149,21 +149,11 @@ jobs:
         run: cargo metadata --format-version 1 > /dev/null
 
       - name: Commit the lock file
-        shell: bash
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PUSH_REF: ${{ github.ref_name }}
-        run: |
-          if git diff --quiet -- Cargo.lock; then
-            echo 'Cargo.lock already holds the released version.'
-            exit 0
-          fi
-
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add Cargo.lock
-          git commit -m 'action: Sync Cargo.lock with the released version'
-          git pull --rebase origin "$PUSH_REF"
-          git push origin "HEAD:$PUSH_REF"
+        with:
+          script: rust/sync-lock.cjs
 
   # The managed side loads a native file, and a NuGet package is how a project gets one without a
   # build-and-copy step. Optional: a repository without a packaging project skips every step.
@@ -194,38 +184,24 @@ jobs:
 
       - name: Pack
         if: inputs.nuget_project != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PROJECT: ${{ inputs.nuget_project }}
           VERSION: ${{ needs['version-change'].outputs.new_version }}
           NATIVE_DIR: ${{ github.workspace }}/dist
-        run: |
-          set -euo pipefail
-          VERSION="${VERSION#v}"
-          dotnet pack "$PROJECT" -c Release -o release \
-            -p:PackageVersion="$VERSION" -p:NativeDir="$NATIVE_DIR"
+        with:
+          script: rust/pack-nuget.cjs
 
       - name: Publish to GitHub Packages
         if: inputs.nuget_project != '' && inputs.publish_github_packages
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          if [ -z "${GITHUB_TOKEN:-}" ]; then
-            echo 'GITHUB_TOKEN is not available; skipping the GitHub Packages publish.'
-            exit 0
-          fi
-
-          shopt -s nullglob
-          packages=( release/*.nupkg )
-          if (( ${#packages[@]} == 0 )); then
-            echo 'No .nupkg file was produced.' >&2
-            exit 1
-          fi
-
-          dotnet nuget push "${packages[@]}" \
-            --api-key "$GITHUB_TOKEN" \
-            --source "https://nuget.pkg.github.com/$OWNER/index.json" \
-            --skip-duplicate
+          ARTIFACTS: release
+          API_KEY: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+          SKIP_MESSAGE: GITHUB_TOKEN is not available; skipping the GitHub Packages publish.
+        with:
+          script: csharp/push-nupkg.cjs
 
       - name: Upload package
         if: inputs.nuget_project != ''

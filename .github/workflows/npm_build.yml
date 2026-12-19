@@ -68,65 +68,38 @@ jobs:
           node-version: ${{ inputs.node_version }}
 
       - name: Pack npm package
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           VERSION: ${{ inputs.version }}
           NPM_DIRECTORY: ${{ inputs.npm_directory }}
           NPM_PACK_COMMAND: ${{ inputs.npm_pack_command }}
           ARTIFACTS: ${{ inputs.artifacts_path }}
-        run: |
-          set -euo pipefail
-          VERSION="${VERSION#v}"
-
-          cd "$NPM_DIRECTORY"
-          npm install --no-audit --no-fund
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
-          bash -c "$NPM_PACK_COMMAND"
-
-          mkdir -p "$GITHUB_WORKSPACE/$ARTIFACTS"
-          shopt -s nullglob
-          tarballs=( ./*.tgz )
-          if (( ${#tarballs[@]} == 0 )); then
-            echo 'No npm tarball was produced.' >&2
-            exit 1
-          fi
-
-          mv "${tarballs[@]}" "$GITHUB_WORKSPACE/$ARTIFACTS/"
+        with:
+          script: npm/pack.cjs
 
       - name: Publish npm package
         if: inputs.publish_npm
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           NPM_DIRECTORY: ${{ inputs.npm_directory }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PRERELEASE: ${{ inputs.prerelease }}
-        run: |
-          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo 'NPM_TOKEN is not configured; skipping npm publish.'
-            exit 0
-          fi
-
-          cd "$NPM_DIRECTORY"
-          npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
-
-          if [ "$PRERELEASE" = 'true' ]; then TAG='next'; else TAG='latest'; fi
-          npm publish --access public --tag "$TAG"
+          PUBLISH_TARGET: npm
+          SKIP_MESSAGE: NPM_TOKEN is not configured; skipping npm publish.
+        with:
+          script: npm/publish.cjs
 
       - name: Publish to GitHub Packages
         if: inputs.publish_github_packages
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           NPM_DIRECTORY: ${{ inputs.npm_directory }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PRERELEASE: ${{ inputs.prerelease }}
-        run: |
-          if [ -z "${GITHUB_TOKEN:-}" ]; then
-            echo 'GITHUB_TOKEN is not available; skipping the GitHub Packages publish.'
-            exit 0
-          fi
-
-          cd "$NPM_DIRECTORY"
-          npm config set //npm.pkg.github.com/:_authToken "$GITHUB_TOKEN"
-
-          if [ "$PRERELEASE" = 'true' ]; then TAG='next'; else TAG='latest'; fi
-          npm publish --registry https://npm.pkg.github.com --tag "$TAG"
+          PUBLISH_TARGET: github
+          SKIP_MESSAGE: GITHUB_TOKEN is not available; skipping the GitHub Packages publish.
+        with:
+          script: npm/publish.cjs
 
       - name: Upload package
         uses: actions/upload-artifact@v7

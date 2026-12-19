@@ -125,61 +125,32 @@ jobs:
 
       - name: Set unified tag version outputs
         id: tag_version
-        run: |
-          NEW_TAG="${{ steps.normal_release_tag_version.outputs.new_tag || steps.pre_release_tag_version.outputs.new_tag }}"
-          NEW_VERSION="${{ steps.normal_release_tag_version.outputs.new_version || steps.pre_release_tag_version.outputs.new_version }}"
-          PREVIOUS_TAG="${{ steps.normal_release_tag_version.outputs.previous_tag || steps.pre_release_tag_version.outputs.previous_tag }}"
-          RELEASE_TYPE="${{ steps.normal_release_tag_version.outputs.release_type || steps.pre_release_tag_version.outputs.release_type }}"
-
-          # A retry with no new commits since the last tag produces no new tag.
-          # Reuse the latest existing tag instead of failing the release.
-          if [ -z "$NEW_TAG" ]; then
-            git fetch --tags >/dev/null 2>&1 || true
-            NEW_TAG=$(git describe --tags --abbrev=0 2>/dev/null || git tag --sort=-v:refname | head -n 1 || true)
-
-            if [ -n "$NEW_TAG" ]; then
-              echo "No new tag was generated; reusing existing tag $NEW_TAG"
-            fi
-          fi
-
-          if [ -z "$NEW_VERSION" ] && [ -n "$NEW_TAG" ]; then
-            NEW_VERSION="${NEW_TAG#v}"
-          fi
-
-          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "previous_tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
-          echo "release_type=$RELEASE_TYPE" >> "$GITHUB_OUTPUT"
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          NORMAL_TAG: ${{ steps.normal_release_tag_version.outputs.new_tag }}
+          NORMAL_VERSION: ${{ steps.normal_release_tag_version.outputs.new_version }}
+          NORMAL_PREVIOUS_TAG: ${{ steps.normal_release_tag_version.outputs.previous_tag }}
+          NORMAL_RELEASE_TYPE: ${{ steps.normal_release_tag_version.outputs.release_type }}
+          PRE_TAG: ${{ steps.pre_release_tag_version.outputs.new_tag }}
+          PRE_VERSION: ${{ steps.pre_release_tag_version.outputs.new_version }}
+          PRE_PREVIOUS_TAG: ${{ steps.pre_release_tag_version.outputs.previous_tag }}
+          PRE_RELEASE_TYPE: ${{ steps.pre_release_tag_version.outputs.release_type }}
+        with:
+          script: version/resolve-tag.cjs
 
       - name: Ensure tag exists
-        run: |
-          TAG="${{ steps.tag_version.outputs.new_tag }}"
-
-          if [ -z "$TAG" ]; then
-            echo "No tag generated!"
-            exit 1
-          fi
-
-          git fetch --tags
-
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists"
-          else
-            echo "Tag $TAG does not exist, creating..."
-
-            git tag "$TAG"
-            git push origin "$TAG"
-          fi
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          TAG: ${{ steps.tag_version.outputs.new_tag }}
+        with:
+          script: version/ensure-tag.cjs
 
       - name: Verify tag exists
-        run: |
-          git fetch --tags
-          if git rev-parse "${{ steps.tag_version.outputs.new_tag }}" >/dev/null 2>&1; then
-            echo "Tag exists"
-          else
-            echo "Tag missing!"
-            exit 1
-          fi
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          TAG: ${{ steps.tag_version.outputs.new_tag }}
+        with:
+          script: version/verify-tag.cjs
 
       - name: Clone `Version-Change-Workflow-Scripts` Python script
         run: git clone ${{ inputs.python_scripts_repo }} .scripts
@@ -195,6 +166,7 @@ jobs:
 
       - name: Change version in target file
         id: change_version
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           VERSION_FILE_PATH: ${{ inputs.version_file_path }}
           VERSION_KEYWORD: ${{ inputs.version_keyword }}
@@ -202,59 +174,27 @@ jobs:
           REQUIRE_KEYWORDS: ${{ inputs.require_keywords }}
           SET_VERSION_MAX_MATCHES: ${{ inputs.set_version_max_matches }}
           DEBUG: ${{ inputs.debug }}
-        run: |
-          args=()
-          if [ -n "$REQUIRE_KEYWORDS" ]; then
-            args+=(--require-keywords "$REQUIRE_KEYWORDS")
-          fi
-          args+=(--max-matches "$SET_VERSION_MAX_MATCHES")
-          if [ "$DEBUG" = "true" ]; then
-            args+=(--debug)
-          fi
-          python .scripts/change_version.py set-version "$VERSION_FILE_PATH" "$VERSION_KEYWORD" "$NEW_VERSION" "${args[@]}"
+        with:
+          script: version/set-version.cjs
 
       - name: Change version in README
         if: inputs.update_readme == true
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           README_FILE_PATH: ${{ inputs.readme_file_path }}
           REPLACE_VERSION_KEY: ${{ inputs.replace_version_key }}
           DEBUG: ${{ inputs.debug }}
-        run: |
-          args=()
-          if [ -n "$REPLACE_VERSION_KEY" ]; then
-            args+=(--version-key "$REPLACE_VERSION_KEY")
-          fi
-          if [ "$DEBUG" = "true" ]; then
-            args+=(--debug)
-          fi
-          python .scripts/change_version.py sync-version "$README_FILE_PATH" "${args[@]}"
+        with:
+          script: version/sync-readme.cjs
 
       - name: Change version in extra files
         if: inputs.extra_version_files != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           EXTRA_VERSION_FILES: ${{ inputs.extra_version_files }}
           DEBUG: ${{ inputs.debug }}
-        run: |
-          args=()
-          if [ "$DEBUG" = "true" ]; then
-            args+=(--debug)
-          fi
-
-          while IFS= read -r entry; do
-            entry="${entry%$'\r'}"
-            [ -z "$entry" ] && continue
-
-            file="${entry%%|*}"
-            key=""
-            key_args=()
-            if [[ "$entry" == *"|"* ]]; then
-              key="${entry#*|}"
-              key_args+=(--version-key "$key")
-            fi
-
-            python .scripts/change_version.py sync-version \
-              "$file" "${key_args[@]}" "${args[@]}"
-          done <<< "$EXTRA_VERSION_FILES"
+        with:
+          script: version/sync-extra-files.cjs
 
       - name: Remove `.scripts`
         run: rm -rf .scripts

@@ -46,37 +46,14 @@ jobs:
       # The Maven repository lives on its own branch: initialise it from the
       # template when it does not exist yet, otherwise update it in place.
       - name: Checkout to Maven repository
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          git fetch origin
-          git reset --hard
-          git clean -fdx
-          git fetch origin "$MAVEN_BRANCH:$MAVEN_BRANCH" || true
-
-          if git show-ref --verify --quiet "refs/heads/$MAVEN_BRANCH"; then
-            git checkout "$MAVEN_BRANCH"
-          else
-            git checkout --orphan "$MAVEN_BRANCH"
-            git rm -rf . || true
-            git clean -fdx
-          fi
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        with:
+          script: jvm/checkout-maven.cjs
 
       - name: Apply Maven repository template
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          curl -fsSL "$MAVEN_TEMPLATE_URL" | tar -xz --strip-components=1
-          rm -rf .github tests
-
-          git add -A
-
-          if ! git diff --cached --quiet; then
-            git commit -m "action: Update Maven repository template"
-            git push origin "$MAVEN_BRANCH"
-          fi
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        with:
+          script: jvm/apply-maven-template.cjs
 
       - name: Download Maven repository
         if: inputs.tag != ''
@@ -87,16 +64,9 @@ jobs:
 
       - name: Publish Maven repository
         if: inputs.tag != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          cp -R .maven-repository/. .
-          rm -rf .maven-repository
-
-          git add .
-          git commit -m "action: Publish $TAG" || exit 0
-          git push origin "$MAVEN_BRANCH"
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        with:
+          script: jvm/publish-maven.cjs
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2

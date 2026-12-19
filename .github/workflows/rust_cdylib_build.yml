@@ -74,25 +74,19 @@ jobs:
 
       - name: Verify crate version
         if: inputs.expected_version != ''
-        shell: bash
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-        run: |
-          actual=$(grep -m1 -E '^version[[:space:]]*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "Cargo.toml version: $actual (expected $EXPECTED_VERSION)"
-
-          if [ "$actual" != "$EXPECTED_VERSION" ]; then
-            echo 'Version mismatch: the checkout is not on the version-bump commit.' >&2
-            exit 1
-          fi
+        with:
+          script: rust/verify-version.cjs
 
       - name: GTK and WebKitGTK development files
         if: matrix.platform == 'linux-x64' && inputs.linux_dependencies != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           PACKAGES: ${{ inputs.linux_dependencies }}
-        run: |
-          sudo apt-get update
-          echo "$PACKAGES" | xargs sudo apt-get install -y
+        with:
+          script: linux/apt-install.cjs
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -103,62 +97,25 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Build
-        shell: bash
-        run: |
-          if [ "${{ matrix.platform }}" = "macos" ]; then
-            cargo build --release --target aarch64-apple-darwin
-            cargo build --release --target x86_64-apple-darwin
-          else
-            cargo build --release
-          fi
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        with:
+          script: rust/build.cjs
 
       # The deployed name is the one the managed side loads, which is neither
       # what cargo names the file nor the same on any two platforms. macOS gets
       # a universal binary, so Intel and Apple Silicon load the same file.
       - name: Stage the library
         id: stage
-        shell: bash
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           LIB_NAME: ${{ inputs.lib_name }}
           DEPLOY_PREFIX: ${{ inputs.deploy_prefix }}
           OUTPUT_DIR: ${{ inputs.output_dir }}
           PLATFORM: ${{ matrix.platform }}
-        run: |
-          case "$PLATFORM" in
-            windows-x64) deployed="$DEPLOY_PREFIX.dll" ;;
-            linux-x64)   deployed="$DEPLOY_PREFIX.so" ;;
-            *)           deployed="$DEPLOY_PREFIX.dylib" ;;
-          esac
-
-          mkdir -p "$OUTPUT_DIR"
-
-          if [ "$PLATFORM" = "macos" ]; then
-            arm="target/aarch64-apple-darwin/release/lib$LIB_NAME.dylib"
-            intel="target/x86_64-apple-darwin/release/lib$LIB_NAME.dylib"
-
-            for file in "$arm" "$intel"; do
-              if [ ! -f "$file" ]; then
-                echo "Library not found: $file" >&2
-                exit 1
-              fi
-            done
-
-            lipo -create "$arm" "$intel" -output "$OUTPUT_DIR/$deployed"
-          else
-            case "$PLATFORM" in
-              windows-x64) built="target/release/$LIB_NAME.dll" ;;
-              linux-x64)   built="target/release/lib$LIB_NAME.so" ;;
-            esac
-
-            if [ ! -f "$built" ]; then
-              echo "Library not found: $built" >&2
-              exit 1
-            fi
-
-            cp "$built" "$OUTPUT_DIR/$deployed"
-          fi
-
-          echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+        with:
+          script: rust/stage.cjs
 
       - name: Upload library
         uses: actions/upload-artifact@v7

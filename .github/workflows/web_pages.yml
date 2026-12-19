@@ -79,30 +79,28 @@ jobs:
 
       - name: Authenticate the GitHub Packages npm feed
         if: inputs.npm_packages_owner != ''
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ inputs.npm_packages_owner }}
-        run: |
-          npm config set "//npm.pkg.github.com/:_authToken" "$GITHUB_TOKEN"
-          # npm scopes are lowercase, and the repository owner is not: without this the scope never
-          # matches and the install falls back to npmjs.
-          npm config set "@${OWNER,,}:registry" "https://npm.pkg.github.com"
+        with:
+          script: pages/auth-npm-feed.cjs
 
       - name: Install dependencies
-        working-directory: ${{ inputs.working_directory }}
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
-          INSTALL_COMMAND: ${{ inputs.install_command }}
-        run: |
-          set -euo pipefail
-          bash -c "$INSTALL_COMMAND"
+          WORKING_DIRECTORY: ${{ inputs.working_directory }}
+          COMMAND: ${{ inputs.install_command }}
+        with:
+          script: pages/run-command.cjs
 
       - name: Build site
-        working-directory: ${{ inputs.working_directory }}
+        uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/run-script@main
         env:
-          BUILD_COMMAND: ${{ inputs.build_command }}
-        run: |
-          set -euo pipefail
-          bash -c "$BUILD_COMMAND"
+          WORKING_DIRECTORY: ${{ inputs.working_directory }}
+          COMMAND: ${{ inputs.build_command }}
+        with:
+          script: pages/run-command.cjs
 
       - name: Deploy to GitHub Pages
         id: deployment
