@@ -8,9 +8,15 @@ module.exports = async () => {
   const script = requiredEnv('PACKAGE_SCRIPT');
 
   if (kind === 'msi') {
-    run('pwsh', ['-NoProfile', '-Command', `& "./${script}"`], {
-      errorMessage: 'The MSI script failed',
-    });
+    run(
+      'pwsh',
+      [
+        '-NoProfile',
+        '-Command',
+        `$ErrorActionPreference = 'stop'; & "./${script}"; if ($LASTEXITCODE -ne 0) { throw "The MSI script failed" }`,
+      ],
+      { errorMessage: 'The MSI script failed' },
+    );
     return;
   }
 
