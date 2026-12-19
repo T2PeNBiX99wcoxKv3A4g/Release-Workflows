@@ -49,7 +49,8 @@ repository-qualified (`T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/actions/ru
 even when a workflow is called from another repository. Shared helpers live under `scripts/lib/` (`exec`, `github`,
 `git`, `version`, `vpm`), and the `changelog` composite action uses the same runner for its git steps. Version
 application (cloning the Python scripts, setting/syncing files and cleanup) is packaged as the
-`.github/actions/apply-version` composite action.
+`.github/actions/apply-version` composite action. `validate.yml` runs the script tests under
+`.github/actions/run-script/tests/` with Node's built-in test runner.
 
 ## How it works
 
